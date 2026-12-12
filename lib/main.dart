@@ -1,6 +1,6 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:connectivity_plus/connectivity_plus.dart';
 
 void main() => runApp(const SignalCheckerApp());
@@ -22,6 +22,10 @@ class Service {
 }
 
 const services = [
+  // Контрольный сервис (должен всегда работать)
+  Service('Яндекс (тест связи)', 'https://ya.ru'),
+  
+  // Иностранные сервисы
   Service('ChatGPT', 'https://chat.openai.com'),
   Service('Claude', 'https://claude.ai'),
   Service('Midjourney', 'https://www.midjourney.com'),
@@ -87,19 +91,22 @@ class _CheckerPageState extends State<CheckerPage> {
   Future<int?> _measureLatency(String url) async {
     final stopwatch = Stopwatch()..start();
     try {
-      await http
-          .get(
-            Uri.parse(url),
-            headers: {
-              'User-Agent':
-                  'Mozilla/5.0 (Linux; Android 10) SignalChecker/1.0',
-              'Range': 'bytes=0-0',
-            },
-          )
-          .timeout(const Duration(milliseconds: 12000));
+      // Используем HttpClient для точного контроля соединения
+      final client = HttpClient();
+      client.connectionTimeout = const Duration(milliseconds: 8000); // Ждем ответа максимум 8 секунд
+      
+      final request = await client.getUrl(Uri.parse(url));
+      request.headers.set('User-Agent', 'Mozilla/5.0 (Android) SignalChecker/1.0');
+      
+      final response = await request.close();
+      await response.drain(); // Читаем ответ, чтобы закрыть соединение
+      
+      client.close();
       stopwatch.stop();
+      
       return stopwatch.elapsedMilliseconds;
     } catch (_) {
+      // Если ошибка (нет сети, таймаут, блокировка DPI) - возвращаем null
       stopwatch.stop();
       return null;
     }
@@ -108,6 +115,7 @@ class _CheckerPageState extends State<CheckerPage> {
   String _displayLatency(String name) {
     if (_loading[name] == true) return '…';
     final ms = _latencies[name];
+    // Если null или больше 10000 - пишем "- ms"
     if (ms == null || ms > 10000) return '- ms';
     return '$ms ms';
   }
