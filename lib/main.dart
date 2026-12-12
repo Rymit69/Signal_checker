@@ -26,9 +26,7 @@ const services = [
   Service('Яндекс (тест связи)', 'https://ya.ru'),
   
   // Иностранные сервисы
-  Service('ChatGPT', 'https://chat.openai.com'),
-  Service('Claude', 'https://claude.ai'),
-  Service('Midjourney', 'https://www.midjourney.com'),
+  Service('Telegra', 'http://telegram.org'),
   Service('YouTube', 'https://www.youtube.com'),
   Service('Instagram', 'https://www.instagram.com'),
   Service('Discord', 'https://discord.com'),
