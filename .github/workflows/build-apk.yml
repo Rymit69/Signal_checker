@@ -29,6 +29,11 @@ jobs:
       - name: Generate Flutter project scaffolding
         run: flutter create . --project-name signal_checker --platforms=android --org com.example
 
+      # ВАЖНО: Добавляем разрешение на интернет в AndroidManifest.xml
+      - name: Add Internet Permission
+        run: |
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' android/app/src/main/AndroidManifest.xml
+
       - name: Get dependencies
         run: flutter pub get
 
