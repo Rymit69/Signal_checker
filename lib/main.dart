@@ -26,14 +26,12 @@ const services = [
   Service('Яндекс (тест связи)', 'https://ya.ru'),
   
   // Иностранные сервисы
-  Service('Telegra', 'http://telegram.org'),
+  Service('Telegram', 'http://telegram.org'),
   Service('YouTube', 'https://www.youtube.com'),
   Service('Instagram', 'https://www.instagram.com'),
   Service('Discord', 'https://discord.com'),
-  Service('Zoom', 'https://zoom.us'),
-  Service('Canva', 'https://www.canva.com'),
-  Service('Figma', 'https://www.figma.com'),
-  Service('Patreon', 'https://www.patreon.com'),
+  Service('Github', 'https://github.com'),
+  Service('Twitch','https://github.com')
 ];
 
 class CheckerPage extends StatefulWidget {
