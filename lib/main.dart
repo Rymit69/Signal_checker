@@ -5,14 +5,45 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 
 void main() => runApp(const SignalCheckerApp());
 
-class SignalCheckerApp extends StatelessWidget {
+// --- Корневой виджет для управления темой ---
+class SignalCheckerApp extends StatefulWidget {
   const SignalCheckerApp({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'Signal Checker',
-        theme: ThemeData(primarySwatch: Colors.blue, useMaterial3: true),
-        home: const CheckerPage(),
-      );
+  State<SignalCheckerApp> createState() => _SignalCheckerAppState();
+}
+
+class _SignalCheckerAppState extends State<SignalCheckerApp> {
+  ThemeMode _themeMode = ThemeMode.system;
+
+  void _changeTheme(ThemeMode newMode) {
+    setState(() {
+      _themeMode = newMode;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Signal Checker',
+      themeMode: _themeMode,
+      theme: ThemeData(
+        primarySwatch: Colors.blue,
+        brightness: Brightness.light,
+        useMaterial3: true,
+        scaffoldBackgroundColor: Colors.grey[50],
+      ),
+      darkTheme: ThemeData(
+        primarySwatch: Colors.blue,
+        brightness: Brightness.dark,
+        useMaterial3: true,
+        scaffoldBackgroundColor: const Color(0xFF121212),
+      ),
+      home: CheckerPage(
+        themeMode: _themeMode,
+        onThemeChanged: _changeTheme,
+      ),
+    );
+  }
 }
 
 class Service {
@@ -22,16 +53,28 @@ class Service {
 }
 
 const services = [
+  Service('Яндекс', 'https://ya.ru'),
   Service('Telegram', 'http://telegram.org'),
   Service('YouTube', 'https://www.youtube.com'),
   Service('Instagram', 'https://www.instagram.com'),
   Service('Discord', 'https://discord.com'),
   Service('Github', 'https://github.com'),
-  Service('Twitch','https://github.com')
+  Service('Twitch','https://github.com'),
+  Service('Pornhub','https://pornhub.com'),
+  Service('Rule34','https://rule34.xxx')
 ];
 
+// --- Основной экран ---
 class CheckerPage extends StatefulWidget {
-  const CheckerPage({super.key});
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onThemeChanged;
+
+  const CheckerPage({
+    super.key,
+    required this.themeMode,
+    required this.onThemeChanged,
+  });
+
   @override
   State<CheckerPage> createState() => _CheckerPageState();
 }
@@ -47,12 +90,10 @@ class _CheckerPageState extends State<CheckerPage> {
   void initState() {
     super.initState();
     
-    // Слушаем изменения сети в реальном времени (вкл/выкл VPN, Wi-Fi, моб. сеть)
     _connectivitySubscription = Connectivity().onConnectivityChanged.listen((List<ConnectivityResult> results) {
       _updateNetworkType(results);
     });
 
-    // Первичная проверка сети
     Connectivity().checkConnectivity().then(_updateNetworkType);
 
     _checkAll();
@@ -69,7 +110,6 @@ class _CheckerPageState extends State<CheckerPage> {
 
     String type = 'Нет соединения';
 
-    // Логика приоритетов
     if (hasVpn) {
       if (hasWifi) {
         type = 'VPN (Wi-Fi)';
@@ -96,6 +136,22 @@ class _CheckerPageState extends State<CheckerPage> {
     _connectivitySubscription?.cancel();
     _refreshTimer?.cancel();
     super.dispose();
+  }
+
+  // Логика переключения темы по кругу
+  void _cycleTheme() {
+    final currentMode = widget.themeMode;
+    ThemeMode nextMode;
+
+    if (currentMode == ThemeMode.system) {
+      nextMode = ThemeMode.light;
+    } else if (currentMode == ThemeMode.light) {
+      nextMode = ThemeMode.dark;
+    } else {
+      nextMode = ThemeMode.system;
+    }
+
+    widget.onThemeChanged(nextMode);
   }
 
   Future<void> _checkAll() async {
@@ -150,10 +206,34 @@ class _CheckerPageState extends State<CheckerPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Проверка сигнала и задержки'),
         actions: [
+          // Кнопка смены темы с анимацией
+          IconButton(
+            tooltip: 'Сменить тему',
+            onPressed: _cycleTheme,
+            icon: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 300),
+              transitionBuilder: (Widget child, Animation<double> animation) {
+                return RotationTransition(
+                  turns: animation,
+                  child: ScaleTransition(
+                    scale: animation,
+                    child: child,
+                  ),
+                );
+              },
+              child: Icon(
+                isDark ? Icons.dark_mode : Icons.light_mode,
+                key: ValueKey<bool>(isDark),
+              ),
+            ),
+          ),
+          // Кнопка обновления
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: _checkAll,
@@ -171,13 +251,13 @@ class _CheckerPageState extends State<CheckerPage> {
                       ? Icons.security 
                       : Icons.signal_cellular_alt,
                   size: 20,
-                  color: _networkType.contains('VPN') ? Colors.blue : Colors.black,
+                  color: _networkType.contains('VPN') ? Colors.blue : null,
                 ),
                 const SizedBox(width: 8),
                 Text('Сеть: $_networkType',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
-                      color: _networkType.contains('VPN') ? Colors.blue : Colors.black,
+                      color: _networkType.contains('VPN') ? Colors.blue : null,
                     )),
                 const Spacer(),
                 const Text('обновление 30 с',
