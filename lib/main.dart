@@ -22,10 +22,6 @@ class Service {
 }
 
 const services = [
-  // Контрольный сервис (должен всегда работать)
-  Service('Яндекс (тест связи)', 'https://ya.ru'),
-  
-  // Иностранные сервисы
   Service('Telegram', 'http://telegram.org'),
   Service('YouTube', 'https://www.youtube.com'),
   Service('Instagram', 'https://www.instagram.com'),
@@ -43,32 +39,63 @@ class CheckerPage extends StatefulWidget {
 class _CheckerPageState extends State<CheckerPage> {
   final Map<String, int?> _latencies = {};
   final Map<String, bool> _loading = {};
-  String _networkType = '—';
+  String _networkType = 'Определение...';
   Timer? _refreshTimer;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
   @override
   void initState() {
     super.initState();
-    _checkConnectivity();
+    
+    // Слушаем изменения сети в реальном времени (вкл/выкл VPN, Wi-Fi, моб. сеть)
+    _connectivitySubscription = Connectivity().onConnectivityChanged.listen((List<ConnectivityResult> results) {
+      _updateNetworkType(results);
+    });
+
+    // Первичная проверка сети
+    Connectivity().checkConnectivity().then(_updateNetworkType);
+
     _checkAll();
-    _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) => _checkAll());
+    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) => _checkAll());
+  }
+
+  void _updateNetworkType(List<ConnectivityResult> results) {
+    if (!mounted) return;
+
+    bool hasVpn = results.contains(ConnectivityResult.vpn);
+    bool hasWifi = results.contains(ConnectivityResult.wifi);
+    bool hasMobile = results.contains(ConnectivityResult.mobile);
+    bool hasEthernet = results.contains(ConnectivityResult.ethernet);
+
+    String type = 'Нет соединения';
+
+    // Логика приоритетов
+    if (hasVpn) {
+      if (hasWifi) {
+        type = 'VPN (Wi-Fi)';
+      } else if (hasMobile) {
+        type = 'VPN (Мобильная сеть)';
+      } else {
+        type = 'VPN';
+      }
+    } else if (hasWifi) {
+      type = 'Wi-Fi';
+    } else if (hasMobile) {
+      type = 'Мобильная сеть';
+    } else if (hasEthernet) {
+      type = 'Ethernet';
+    }
+
+    setState(() {
+      _networkType = type;
+    });
   }
 
   @override
   void dispose() {
+    _connectivitySubscription?.cancel();
     _refreshTimer?.cancel();
     super.dispose();
-  }
-
-  Future<void> _checkConnectivity() async {
-    final result = await Connectivity().checkConnectivity();
-    setState(() {
-      _networkType = result.contains(ConnectivityResult.wifi)
-          ? 'Wi-Fi'
-          : result.contains(ConnectivityResult.mobile)
-              ? 'Мобильная сеть'
-              : 'Нет соединения';
-    });
   }
 
   Future<void> _checkAll() async {
@@ -87,22 +114,20 @@ class _CheckerPageState extends State<CheckerPage> {
   Future<int?> _measureLatency(String url) async {
     final stopwatch = Stopwatch()..start();
     try {
-      // Используем HttpClient для точного контроля соединения
       final client = HttpClient();
-      client.connectionTimeout = const Duration(milliseconds: 8000); // Ждем ответа максимум 8 секунд
+      client.connectionTimeout = const Duration(milliseconds: 8000);
       
       final request = await client.getUrl(Uri.parse(url));
       request.headers.set('User-Agent', 'Mozilla/5.0 (Android) SignalChecker/1.0');
       
       final response = await request.close();
-      await response.drain(); // Читаем ответ, чтобы закрыть соединение
+      await response.drain();
       
       client.close();
       stopwatch.stop();
       
       return stopwatch.elapsedMilliseconds;
     } catch (_) {
-      // Если ошибка (нет сети, таймаут, блокировка DPI) - возвращаем null
       stopwatch.stop();
       return null;
     }
@@ -111,7 +136,6 @@ class _CheckerPageState extends State<CheckerPage> {
   String _displayLatency(String name) {
     if (_loading[name] == true) return '…';
     final ms = _latencies[name];
-    // Если null или больше 10000 - пишем "- ms"
     if (ms == null || ms > 10000) return '- ms';
     return '$ms ms';
   }
@@ -142,12 +166,21 @@ class _CheckerPageState extends State<CheckerPage> {
             padding: const EdgeInsets.all(12),
             child: Row(
               children: [
-                const Icon(Icons.signal_cellular_alt, size: 20),
+                Icon(
+                  _networkType.contains('VPN') 
+                      ? Icons.security 
+                      : Icons.signal_cellular_alt,
+                  size: 20,
+                  color: _networkType.contains('VPN') ? Colors.blue : Colors.black,
+                ),
                 const SizedBox(width: 8),
                 Text('Сеть: $_networkType',
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: _networkType.contains('VPN') ? Colors.blue : Colors.black,
+                    )),
                 const Spacer(),
-                const Text('обновление 15 с',
+                const Text('обновление 30 с',
                     style: TextStyle(fontSize: 12, color: Colors.grey)),
               ],
             ),
@@ -161,7 +194,7 @@ class _CheckerPageState extends State<CheckerPage> {
                 final s = services[index];
                 return ListTile(
                   leading: CircleAvatar(
-                    backgroundColor: _latencyColor(s.name).withOpacity(0.2),
+                    backgroundColor: _latencyColor(s.name).withAlpha(50),
                     child: Icon(Icons.language, color: _latencyColor(s.name)),
                   ),
                   title: Text(s.name),
